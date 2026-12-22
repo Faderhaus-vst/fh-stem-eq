@@ -2,6 +2,8 @@
 
 EQ just the vocals, bass or drums inside a finished mix.
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Z6C22C3YPM)
+
 ![FH Stem EQ](docs/screenshot.png)
 
 Part of [Faderhaus](https://github.com/Faderhaus-vst), the free open-source plugin suite for Windows. The easiest way to install it is the Faderhaus app.
