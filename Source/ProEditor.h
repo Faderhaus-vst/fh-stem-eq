@@ -12,6 +12,7 @@
 #include "FhPro.h"
 #include "StemEqDsp.h"
 #include "StemEqParams.h"
+#include "FhSmooth.h"
 #include <functional>
 #include <memory>
 
@@ -101,10 +102,23 @@ namespace stemui
     {
     public:
         Display (Model& m, StemEqDsp::Meter& meterToShow, std::function<double()> sr)
-            : model (m), meter (meterToShow), sampleRate (std::move (sr)) {}
+            : model (m), meter (meterToShow), sampleRate (std::move (sr))
+        {
+            advance (0.0);
+            spec.snap();
+        }
+
+        /** Je Bild: Spektrum vom DSP holen und weich nachführen. */
+        void advance (double dt)
+        {
+            spec.feed ([this] (int i) { return juce::jmax (-84.0f, meter.spectrum[(size_t) i].load (std::memory_order_relaxed)); }, 1.5f);
+            if (dt > 0.0)
+                spec.advance (dt, 40.0f, 90.0f);
+        }
 
         std::function<void()> bandChanged;
         static constexpr float height = 308.0f;
+        pb::smooth::SmoothValues spec { StemEqDsp::specPoints, -84.0f };
 
         void paint (juce::Graphics& g) override
         {
@@ -137,15 +151,16 @@ namespace stemui
             //--- Analyzer des gewählten Stems (nach dem EQ), blass
             if (meter.analysed.load() == sel)
             {
-                juce::Path p;
+                std::vector<juce::Point<float>> pts;
                 for (int i = 0; i < StemEqDsp::specPoints; ++i)
                 {
                     const float hz = StemEqDsp::specPointHz (i);
-                    const float db = juce::jmax (-84.0f, meter.spectrum[(size_t) i].load (std::memory_order_relaxed)) + 3.0f * std::log2 (hz / 1000.0f);
-                    const float y = juce::jlimit (40.0f, 290.0f, 290.0f - (db + 84.0f) / 84.0f * 230.0f);
-                    if (i == 0) p.startNewSubPath (xFor (hz), 290.0f);
-                    p.lineTo (xFor (hz), y);
+                    const float db = spec[(size_t) i] + 3.0f * std::log2 (hz / 1000.0f);
+                    pts.push_back ({ xFor (hz), juce::jlimit (40.0f, 290.0f, 290.0f - (db + 84.0f) / 84.0f * 230.0f) });
                 }
+                juce::Path p;
+                p.startNewSubPath (pts.front().x, 290.0f);
+                pb::smooth::addCurve (p, pts, false);
                 p.lineTo (xFor (20000.0), 290.0f);
                 p.closeSubPath();
                 const auto specC = dark ? juce::Colour (0xff9aa3ae) : juce::Colour (0xff7a818a);
@@ -675,8 +690,7 @@ namespace stemui
             const auto& base = pro::lookOf (content());
             layer.look = pro::Look::make (base.dark, stemAccent (s), base.bypassed);
             layer.repaint();
-            display.repaint();
-            panel.repaint();
+            panel.repaint();   // die Anzeige zeichnet der Bildtakt
         }
 
     private:
@@ -743,5 +757,10 @@ namespace stemui
         std::unique_ptr<pro::Knob> freq, q;
         int builtStem = -1, builtBand = -1;
         bool builtGain = true;
+        pb::smooth::FrameClock clock { display, [this] (double dt)
+        {
+            display.advance (dt);
+            display.repaint();
+        } };   // zuletzt: wird zuerst gelöscht
     };
 }

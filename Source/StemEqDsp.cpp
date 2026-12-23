@@ -1,4 +1,5 @@
 #include "StemEqDsp.h"
+#include "FhSmooth.h"
 
 using namespace juce;
 
@@ -325,11 +326,8 @@ void StemEqDsp::analyse (const float* const* x, int numCh, int n)
             }
             else
             {
-                // im Bass liegen mehrere Anzeigepunkte in einem Bin: zwischen den Bins interpolieren statt Treppen
-                const float pos = specPointHz (p) / binHz;
-                const int k = jlimit (0, analyserSize / 2 - 1, (int) pos);
-                const float frac = jlimit (0.0f, 1.0f, pos - (float) k);
-                m = analyserWork[(size_t) k] + frac * (analyserWork[(size_t) (k + 1)] - analyserWork[(size_t) k]);
+                // im Bass liegen mehrere Anzeigepunkte in einem Bin: weiche Kurve durch die Bins statt Treppen und Ecken
+                m = pb::smooth::cubicAt (analyserWork.data(), analyserSize / 2 + 1, specPointHz (p) / binHz);
             }
             const float db = Decibels::gainToDecibels (m * norm, -120.0f);
             auto& sm = specSmooth[(size_t) p];
